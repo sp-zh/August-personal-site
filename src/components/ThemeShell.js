@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 
 export const homeThemes = [
   { id: 'classic', label: 'Classic', inkLabel: '素笺', note: 'quiet archive' },
@@ -15,9 +15,11 @@ export function useTheme() {
 
 export default function ThemeShell({ children }) {
   const [theme, setTheme] = useState('classic')
-  const [pointer, setPointer] = useState({ x: 50, y: 34 })
   const [keyBursts, setKeyBursts] = useState([])
-  const [inkMarks, setInkMarks] = useState([])
+  const stageRef = useRef(null)
+  const inkTrailRef = useRef(null)
+  const pointerFrame = useRef(null)
+  const lastInkPoint = useRef({ x: 0, y: 0, time: 0 })
 
   useEffect(() => {
     const storedTheme = window.localStorage.getItem(themeStorageKey)
@@ -30,15 +32,31 @@ export default function ThemeShell({ children }) {
   useEffect(() => {
     window.localStorage.setItem(themeStorageKey, theme)
     document.documentElement.dataset.homeTheme = theme
+    lastInkPoint.current = { x: 0, y: 0, time: 0 }
 
     return () => {
       delete document.documentElement.dataset.homeTheme
     }
   }, [theme])
 
+  useEffect(
+    () => () => {
+      if (pointerFrame.current) {
+        window.cancelAnimationFrame(pointerFrame.current)
+      }
+    },
+    []
+  )
+
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (theme === 'classic' || event.metaKey || event.ctrlKey || event.altKey) {
+      if (
+        theme === 'classic' ||
+        event.repeat ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      ) {
         return
       }
 
@@ -62,49 +80,82 @@ export default function ThemeShell({ children }) {
   }, [theme])
 
   const handlePointerMove = (event) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    const nextPointer = {
-      x: ((event.clientX - rect.left) / rect.width) * 100,
-      y: ((event.clientY - rect.top) / rect.height) * 100,
-    }
-    const viewportPointer = {
-      x: (event.clientX / window.innerWidth) * 100,
-      y: (event.clientY / window.innerHeight) * 100,
-    }
+    const { clientX, clientY } = event
 
-    setPointer(nextPointer)
+    if (!pointerFrame.current) {
+      pointerFrame.current = window.requestAnimationFrame(() => {
+        const stage = stageRef.current
+
+        if (stage) {
+          const xPercent = (clientX / window.innerWidth) * 100
+          const yPercent = (clientY / window.innerHeight) * 100
+
+          stage.style.setProperty('--cursor-x', `${xPercent}%`)
+          stage.style.setProperty('--cursor-y', `${yPercent}%`)
+          stage.style.setProperty('--cursor-px', `${clientX}px`)
+          stage.style.setProperty('--cursor-py', `${clientY}px`)
+          stage.style.setProperty('--tilt-x', `${(yPercent - 50) * -0.035}deg`)
+          stage.style.setProperty('--tilt-y', `${(xPercent - 50) * 0.035}deg`)
+          stage.style.setProperty('--drift-x', `${(xPercent - 50) * 0.02}px`)
+          stage.style.setProperty('--drift-y', `${(yPercent - 50) * 0.02}px`)
+        }
+
+        pointerFrame.current = null
+      })
+    }
 
     if (theme !== 'ink') {
       return
     }
 
-    const mark = {
-      id: `${Date.now()}-${Math.random()}`,
-      x: viewportPointer.x,
-      y: viewportPointer.y,
-      rotate: -24 + Math.random() * 48,
-      scale: 0.72 + Math.random() * 0.72,
+    const now = performance.now()
+    const previous = lastInkPoint.current
+
+    if (!previous.time) {
+      lastInkPoint.current = { x: clientX, y: clientY, time: now }
+      return
     }
 
-    setInkMarks((items) => [...items.slice(-26), mark])
+    const deltaX = clientX - previous.x
+    const deltaY = clientY - previous.y
+    const distance = Math.hypot(deltaX, deltaY)
+
+    if (now - previous.time < 30 || distance < 8) {
+      return
+    }
+
+    lastInkPoint.current = { x: clientX, y: clientY, time: now }
+
+    const mark = document.createElement('span')
+    const rotate = Math.atan2(deltaY, deltaX) * (180 / Math.PI)
+    const scale = 0.72 + Math.random() * 0.42
+    const stretch = Math.min(2.1, Math.max(0.75, distance / 13))
+
+    mark.className = 'theme-ink-mark'
+    mark.style.left = `${clientX}px`
+    mark.style.top = `${clientY}px`
+    mark.style.setProperty('--mark-rotate', `${rotate}deg`)
+    mark.style.setProperty('--mark-scale', scale)
+    mark.style.setProperty('--mark-stretch', stretch)
+    const trail = inkTrailRef.current
+
+    if (trail?.childElementCount > 42) {
+      trail.firstElementChild?.remove()
+    }
+
+    trail?.appendChild(mark)
+
     window.setTimeout(() => {
-      setInkMarks((items) => items.filter((item) => item.id !== mark.id))
-    }, 2400)
+      mark.remove()
+    }, 1800)
   }
 
   return (
     <div
+      ref={stageRef}
       className="theme-stage"
       data-home-theme={theme}
-      onMouseMove={handlePointerMove}
-      style={{
-        '--cursor-x': `${pointer.x}%`,
-        '--cursor-y': `${pointer.y}%`,
-        '--tilt-x': `${(pointer.y - 50) * -0.035}deg`,
-        '--tilt-y': `${(pointer.x - 50) * 0.035}deg`,
-        '--drift-x': `${(pointer.x - 50) * 0.02}px`,
-        '--drift-y': `${(pointer.y - 50) * 0.02}px`,
-      }}
+      onPointerMove={handlePointerMove}
     >
       <ThemeContext.Provider value={theme}>
         <div className="theme-backdrop" aria-hidden="true">
@@ -116,22 +167,13 @@ export default function ThemeShell({ children }) {
           <span className="theme-cyberline theme-cyberline-two">SIGNAL: PERSONAL ARCHIVE</span>
           <span className="theme-cyber-kanji">未来</span>
           <span className="theme-cyber-rain">0101 1100  AIRFRAME  CITYLIGHT  VECTOR  HORIZON</span>
+          <span className="theme-cyber-hud theme-cyber-hud-top">SYS.26 / VISUAL ARCHIVE</span>
+          <span className="theme-cyber-hud theme-cyber-hud-side">HKG 22.3193° N · 114.1694° E</span>
+          <span className="theme-pointer-reticle" />
+          <span className="theme-ink-seal">诚</span>
         </div>
 
-        <div className="theme-ink-trail" aria-hidden="true">
-          {inkMarks.map((mark) => (
-            <span
-              className="theme-ink-mark"
-              key={mark.id}
-              style={{
-                left: `${mark.x}%`,
-                top: `${mark.y}%`,
-                '--mark-rotate': `${mark.rotate}deg`,
-                '--mark-scale': mark.scale,
-              }}
-            />
-          ))}
-        </div>
+        <div className="theme-ink-trail" aria-hidden="true" ref={inkTrailRef} />
 
         <div className="theme-key-layer" aria-hidden="true">
           {keyBursts.map((burst) => (

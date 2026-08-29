@@ -15,6 +15,7 @@ import {
 } from './journeyWheel.mjs'
 import chinaProvinces from '../data/china-provinces.json'
 import worldAtlas from 'world-atlas/countries-10m.json'
+import { useTheme } from './ThemeShell'
 
 const VIEWBOX_WIDTH = 960
 const VIEWBOX_HEIGHT = 480
@@ -33,6 +34,30 @@ const WHEEL_ZOOM_SESSION_MS = MOUSE_WHEEL_ZOOM_LOCK_MS
 const ZOOM_SYNC_DELAY = 180
 const REDRAW_IDLE_DELAY = 160
 const DEFAULT_ZOOM = { scale: 1, x: 0, y: 0 }
+
+const mapCopy = {
+  classic: {
+    label: 'JOURNEY MAP',
+    place: 'PLACE',
+    places: 'PLACES',
+    hint: 'Scroll to zoom · drag to explore',
+    ariaLabel: 'Journey map',
+  },
+  neon: {
+    label: 'ROUTE MATRIX',
+    place: 'NODE',
+    places: 'NODES',
+    hint: 'SCROLL: ZOOM / DRAG: PAN / SELECT: OPEN LOG',
+    ariaLabel: 'Route matrix',
+  },
+  ink: {
+    label: '山海行舆图',
+    place: '处',
+    places: '处',
+    hint: '滚轮观远近 · 拖曳览山河',
+    ariaLabel: '山海行舆图',
+  },
+}
 
 const mapFrame = [
   [MAP_PADDING, MAP_PADDING],
@@ -182,6 +207,7 @@ function getCardPlacement(marker) {
 
 export default function JourneyGlobe({ posts }) {
   const router = useRouter()
+  const theme = useTheme()
   const [activeKey, setActiveKey] = useState(null)
   const [, setZoom] = useState(DEFAULT_ZOOM)
   const [isDragging, setIsDragging] = useState(false)
@@ -253,7 +279,18 @@ export default function JourneyGlobe({ posts }) {
     ? transformPoint(activeSourceMarker, zoomRef.current)
     : null
   const activeCard = activeMarker ? getCardPlacement(activeMarker) : null
-  const placeCountLabel = `${markers.length} ${markers.length === 1 ? 'PLACE' : 'PLACES'}`
+  const labels = mapCopy[theme] || mapCopy.classic
+  const placeCountLabel = `${markers.length} ${
+    markers.length === 1 ? labels.place : labels.places
+  }`
+
+  function getMarkerPlace(marker) {
+    if (theme === 'classic') {
+      return formatPlace(marker.globe)
+    }
+
+    return marker.posts[0]?.displayLocation || marker.posts[0]?.location
+  }
 
   function positionMarkerNodes(nextZoom) {
     markerSymbolRefs.current.forEach((node, key) => {
@@ -964,9 +1001,9 @@ export default function JourneyGlobe({ posts }) {
   }
 
   return (
-    <section className="journey-globe" aria-label="Journey map">
+    <section className="journey-globe" aria-label={labels.ariaLabel}>
       <div className="journey-globe-heading">
-        <span>JOURNEY MAP</span>
+        <span>{labels.label}</span>
         <span>{placeCountLabel}</span>
       </div>
 
@@ -1035,7 +1072,7 @@ export default function JourneyGlobe({ posts }) {
                   <g className="journey-map-marker-layer">
                     {markers.map((marker) => (
                       <g
-                        aria-label={formatPlace(marker.globe)}
+                        aria-label={getMarkerPlace(marker)}
                         className={`journey-map-marker-link${
                           marker.key === activeKey ? ' is-active' : ''
                         }`}
@@ -1084,7 +1121,7 @@ export default function JourneyGlobe({ posts }) {
                 onMouseLeave={scheduleHidePreview}
                 style={activeCard.style}
               >
-                <span>{formatPlace(activeMarker.globe)}</span>
+                <span>{getMarkerPlace(activeMarker)}</span>
                 <div className="journey-globe-card-list">
                   {activeMarker.posts.map((post) => (
                     <Link
@@ -1106,7 +1143,7 @@ export default function JourneyGlobe({ posts }) {
       </div>
 
       <p className="journey-globe-hint">
-        Scroll to zoom · drag to explore
+        {labels.hint}
       </p>
     </section>
   )

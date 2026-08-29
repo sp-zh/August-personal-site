@@ -119,8 +119,16 @@ export default function Home() {
         <section className="section-grid" aria-label="Homepage overview">
           <article className="panel large-panel">
             <div className="section-heading">
-              <p className="eyebrow">Latest writing</p>
-              <h2>Blog</h2>
+              <p className="eyebrow theme-has-neon">
+                <span className="theme-copy-classic">Latest writing</span>
+                <span className="theme-copy-neon">LATEST DATA</span>
+                <span className="theme-copy-ink">近来所记</span>
+              </p>
+              <h2 className="theme-has-neon">
+                <span className="theme-copy-classic">Blog</span>
+                <span className="theme-copy-neon">LOG FEED</span>
+                <span className="theme-copy-ink">札记</span>
+              </h2>
             </div>
             <div className="home-featured-list">
               {writingPreviewPosts.map((post) => (
@@ -153,8 +161,16 @@ export default function Home() {
 
           <article className="panel">
             <div className="section-heading">
-              <p className="eyebrow">Current record</p>
-              <h2>Timeline</h2>
+              <p className="eyebrow theme-has-neon">
+                <span className="theme-copy-classic">Current record</span>
+                <span className="theme-copy-neon">EVENT TRACE</span>
+                <span className="theme-copy-ink">岁月行藏</span>
+              </p>
+              <h2 className="theme-has-neon">
+                <span className="theme-copy-classic">Timeline</span>
+                <span className="theme-copy-neon">TIME GRID</span>
+                <span className="theme-copy-ink">行年</span>
+              </h2>
             </div>
             <div className="home-timeline-list">
               {timelinePreviewPosts.map((post) => (
